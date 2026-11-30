@@ -19,7 +19,7 @@ jobs:
   # A library release is the tag, the GitHub release and CHANGELOG.md: the Go
   # module proxy serves the code straight from the tag, nothing is built here.
   release-please:
-    runs-on: ubuntu-latest
+    runs-on: fluence-2-eco
     steps:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
