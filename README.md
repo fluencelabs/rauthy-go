@@ -127,6 +127,15 @@ matches Unicode whitespace, so a client name or group containing non-ASCII
 whitespace is accepted by Rauthy and rejected by `ClientNamePattern()` and
 `GroupPattern()`.
 
+It also carries the bounds of the password policy (`PasswordLengthMin`,
+`PasswordValidDaysMax` and so on). `PasswordPolicy.Validate()` checks a policy
+against them; `UpdatePasswordPolicy` does not call it. Nil fields pass.
+`Validate()` also rejects `length_min` above `length_max` and `include_*`
+counts summing to more than `length_max`: Rauthy saves such a policy without
+complaint, and every later password set then fails with 400.
+`GetPasswordPolicy` needs a session: an API key gets 401. A PUT with an API
+key needs access group Secrets with right Update.
+
 ## How it is verified
 
 Two layers, in two repositories:

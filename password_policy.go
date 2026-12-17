@@ -9,8 +9,10 @@ import (
 // returned by GET. The policy is a singleton: there is exactly one per Rauthy
 // instance and it cannot be created or deleted, only read and replaced.
 //
-// The optional fields are Option<i32> upstream. A null disables the rule
-// rather than leaving it unchanged, because PUT replaces the policy wholesale.
+// The optional fields are Option<i32> upstream. PUT replaces the whole
+// policy, so a nil field is sent as null and removes that requirement rather
+// than leaving it unchanged; a null valid_days means passwords never expire.
+// Call Validate before UpdatePasswordPolicy to check Rauthy's bounds.
 type PasswordPolicy struct {
 	LengthMin        int32  `json:"length_min"`
 	LengthMax        int32  `json:"length_max"`
@@ -22,7 +24,9 @@ type PasswordPolicy struct {
 	NotRecentlyUsed  *int32 `json:"not_recently_used"`
 }
 
-// GetPasswordPolicy issues GET /password_policy.
+// GetPasswordPolicy issues GET /password_policy. Rauthy 0.37.2 serves it to a
+// session only: a client authenticated with an API key gets 401
+// "No valid session".
 func (c *Client) GetPasswordPolicy(ctx context.Context) (*PasswordPolicy, error) {
 	var out PasswordPolicy
 	if err := c.do(ctx, http.MethodGet, "/password_policy", nil, &out); err != nil {
@@ -31,7 +35,10 @@ func (c *Client) GetPasswordPolicy(ctx context.Context) (*PasswordPolicy, error)
 	return &out, nil
 }
 
-// UpdatePasswordPolicy issues PUT /password_policy, replacing the policy.
+// UpdatePasswordPolicy issues PUT /password_policy, replacing the whole
+// policy. Rauthy 0.37.2 accepts an API key with access group Secrets and
+// right Update (src/api/src/generic.rs:309 at v0.37.2). It does not call
+// Validate; callers check the policy first.
 func (c *Client) UpdatePasswordPolicy(ctx context.Context, req PasswordPolicy) (*PasswordPolicy, error) {
 	var out PasswordPolicy
 	if err := c.do(ctx, http.MethodPut, "/password_policy", req, &out); err != nil {
