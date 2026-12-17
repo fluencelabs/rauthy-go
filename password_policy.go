@@ -11,7 +11,8 @@ import (
 //
 // The optional fields are Option<i32> upstream. PUT replaces the whole
 // policy, so a nil field is sent as null and removes that requirement rather
-// than leaving it unchanged; a null valid_days means passwords never expire.
+// than leaving it unchanged. A null valid_days means passwords set after the
+// change do not expire; expiry dates already stored stay as they are.
 // Call Validate before UpdatePasswordPolicy to check Rauthy's bounds.
 type PasswordPolicy struct {
 	LengthMin        int32  `json:"length_min"`

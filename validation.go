@@ -7,8 +7,11 @@ import (
 )
 
 // Value constraints accept the union of Rauthy v0.36.2 and v0.37.2.
-// A value accepted by either release must pass local checks. Version-specific
-// restrictions and configured origin schemes remain the server's responsibility.
+// A value accepted by either release must pass local checks, with one
+// exception: PasswordPolicy.Validate checks each field against Rauthy's bounds
+// and also rejects two unsatisfiable policies that both releases save.
+// Version-specific restrictions and configured origin schemes remain the
+// server's responsibility.
 // Sources in both tags: src/common/src/regex.rs, src/api_types/src/cust_validation.rs,
 // clients.rs, oidc.rs, users.rs, auth_providers.rs and generic.rs.
 // The OpenAPI schema does not include the validator crate's constraints.
@@ -110,7 +113,9 @@ const (
 // optional field passes. It also rejects two policies Rauthy saves without
 // complaint but that no password can then satisfy, so every later password set
 // fails with 400: length_min above length_max, and non-nil include_* counts
-// summing to more than length_max. The error names the first offending field.
+// summing to more than length_max. The error reports the first failed check:
+// the out-of-range field and its bounds, length_min and length_max, or the
+// include_* sum and length_max.
 func (p PasswordPolicy) Validate() error {
 	if err := checkRange("length_min", p.LengthMin, PasswordLengthMin, PasswordLengthMax); err != nil {
 		return err
