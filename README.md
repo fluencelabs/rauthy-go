@@ -7,7 +7,7 @@ A thin Go client for the [Rauthy](https://github.com/sebadob/rauthy) admin API
 roles, groups, scopes, auth providers, API keys, the IP blacklist, the password
 policy and the PAM configuration surface. It authenticates with a Rauthy API
 key, retries transient failures, and ships the value constraints Rauthy enforces
-on OIDC clients.
+on OIDC clients and on the password policy (`PasswordPolicy.Validate`).
 
 It is the client behind
 [terraform-provider-rauthy](https://github.com/fluencelabs/terraform-provider-rauthy),
@@ -132,7 +132,12 @@ It also carries the bounds of the password policy (`PasswordLengthMin`,
 against them; `UpdatePasswordPolicy` does not call it. Nil fields pass.
 `Validate()` also rejects `length_min` above `length_max` and `include_*`
 counts summing to more than `length_max`: Rauthy saves such a policy without
-complaint, and every later password set then fails with 400.
+complaint, and every later password set then fails with 400. Its error
+reports the first failed check and names the out-of-range field with its
+bounds, `length_min` and `length_max`, or the `include_*` sum and
+`length_max`. PUT replaces the whole policy, so a nil field is sent as null
+and removes that requirement; a nil `ValidDays` means passwords set later get
+no expiry, while expiry dates already stored stay as they are.
 `GetPasswordPolicy` needs a session: an API key gets 401. A PUT with an API
 key needs access group Secrets with right Update.
 
