@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 	"testing"
 
 	rauthy "github.com/fluencelabs/rauthy-go"
@@ -84,12 +83,8 @@ func acceptedByEitherVersion(t *testing.T, tc constraintCase) bool {
 type policyCase struct {
 	name   string
 	mutate func(*rauthy.PasswordPolicy)
-	// want are the substrings the error must contain; nil means the policy is
-	// valid.
-	want []string
-	// notWant are substrings the error must not contain: the fields of checks
-	// that also fail but come after the one the error reports.
-	notWant []string
+	// want is the whole error message; empty means the policy is valid.
+	want string
 }
 
 // optionalFieldEdges checks every optional field at both edges of its bounds,
@@ -127,7 +122,7 @@ func optionalFieldEdges() []policyCase {
 				mutate: func(p *rauthy.PasswordPolicy) { f.set(p, new(e.value)) },
 			}
 			if !e.ok {
-				c.want = []string{fmt.Sprintf("%s %d is outside %d..%d", f.name, e.value, f.lo, f.hi)}
+				c.want = fmt.Sprintf("%s %d is outside %d..%d", f.name, e.value, f.lo, f.hi)
 			}
 			cases = append(cases, c)
 		}
@@ -146,22 +141,22 @@ func requiredFieldCases() []policyCase {
 		{
 			name:   "length_min below",
 			mutate: func(p *rauthy.PasswordPolicy) { p.LengthMin = 7 },
-			want:   []string{"length_min 7 is outside 8..128"},
+			want:   "length_min 7 is outside 8..128",
 		},
 		{
 			name:   "length_max above",
 			mutate: func(p *rauthy.PasswordPolicy) { p.LengthMax = 129 },
-			want:   []string{"length_max 129 is outside 8..128"},
+			want:   "length_max 129 is outside 8..128",
 		},
 		{
 			name:   "length_min above",
 			mutate: func(p *rauthy.PasswordPolicy) { p.LengthMin = 129 },
-			want:   []string{"length_min 129 is outside 8..128"},
+			want:   "length_min 129 is outside 8..128",
 		},
 		{
 			name:   "length_max below",
 			mutate: func(p *rauthy.PasswordPolicy) { p.LengthMin, p.LengthMax = 8, 7 },
-			want:   []string{"length_max 7 is outside 8..128"},
+			want:   "length_max 7 is outside 8..128",
 		},
 		{
 			name:   "length_min equals length_max",
@@ -170,7 +165,7 @@ func requiredFieldCases() []policyCase {
 		{
 			name:   "length_min one over length_max",
 			mutate: func(p *rauthy.PasswordPolicy) { p.LengthMin, p.LengthMax = 17, 16 },
-			want:   []string{"length_min 17 is greater than length_max 16"},
+			want:   "length_min 17 is greater than length_max 16",
 		},
 		{name: "include sum equals length_max", mutate: func(p *rauthy.PasswordPolicy) {
 			p.LengthMin, p.LengthMax = 8, 16
@@ -179,7 +174,7 @@ func requiredFieldCases() []policyCase {
 		{name: "include sum one over length_max", mutate: func(p *rauthy.PasswordPolicy) {
 			p.LengthMin, p.LengthMax = 8, 16
 			p.IncludeLowerCase, p.IncludeUpperCase, p.IncludeDigits, p.IncludeSpecial = n(4), n(4), n(4), n(5)
-		}, want: []string{"include_* counts sum to 17, greater than length_max 16"}},
+		}, want: "include_* counts sum to 17, greater than length_max 16"},
 		{name: "include sum skips nil fields", mutate: func(p *rauthy.PasswordPolicy) {
 			p.LengthMin, p.LengthMax = 8, 8
 			p.IncludeDigits, p.IncludeSpecial = n(4), n(4)
@@ -205,8 +200,12 @@ func firstFailureCases() []policyCase {
 				p.LengthMin = 7
 				p.ValidDays = new(int32(0))
 			},
-			want:    []string{"length_min 7 is outside 8..128"},
-			notWant: []string{"valid_days"},
+			want: "length_min 7 is outside 8..128",
+		},
+		{
+			name:   "length_min range before length_max range",
+			mutate: func(p *rauthy.PasswordPolicy) { p.LengthMin, p.LengthMax = 7, 129 },
+			want:   "length_min 7 is outside 8..128",
 		},
 		{
 			name: "length cross check before not_recently_used range",
@@ -214,8 +213,14 @@ func firstFailureCases() []policyCase {
 				p.LengthMin, p.LengthMax = 17, 16
 				p.NotRecentlyUsed = new(int32(11))
 			},
-			want:    []string{"length_min 17 is greater than length_max 16"},
-			notWant: []string{"not_recently_used"},
+			want: "length_min 17 is greater than length_max 16",
+		},
+		{
+			name: "include_lower_case range before valid_days range",
+			mutate: func(p *rauthy.PasswordPolicy) {
+				p.IncludeLowerCase, p.ValidDays = new(int32(0)), new(int32(0))
+			},
+			want: "include_lower_case 0 is outside 1..32",
 		},
 		{
 			name: "include_digits range before include sum",
@@ -223,8 +228,7 @@ func firstFailureCases() []policyCase {
 				p.LengthMin, p.LengthMax = 8, 16
 				p.IncludeLowerCase, p.IncludeDigits = new(int32(4)), new(int32(33))
 			},
-			want:    []string{"include_digits 33 is outside 1..32"},
-			notWant: []string{"sum"},
+			want: "include_digits 33 is outside 1..32",
 		},
 	}
 }
@@ -250,23 +254,16 @@ func TestPasswordPolicyValidate(t *testing.T) {
 func checkPolicyError(t *testing.T, p rauthy.PasswordPolicy, tc policyCase) {
 	t.Helper()
 	err := p.Validate()
-	if tc.want == nil {
+	if tc.want == "" {
 		if err != nil {
 			t.Errorf("Validate(%+v) = %v, want nil", p, err)
 		}
 		return
 	}
 	if err == nil {
-		t.Fatalf("Validate(%+v) = nil, want an error containing %q", p, tc.want)
+		t.Fatalf("Validate(%+v) = nil, want %q", p, tc.want)
 	}
-	for _, s := range tc.want {
-		if !strings.Contains(err.Error(), s) {
-			t.Errorf("Validate(%+v) = %q, want it to contain %q", p, err, s)
-		}
-	}
-	for _, s := range tc.notWant {
-		if strings.Contains(err.Error(), s) {
-			t.Errorf("Validate(%+v) = %q, want it not to contain %q", p, err, s)
-		}
+	if err.Error() != tc.want {
+		t.Errorf("Validate(%+v) = %q, want %q", p, err, tc.want)
 	}
 }
