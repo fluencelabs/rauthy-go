@@ -191,9 +191,75 @@ func requiredFieldCases() []policyCase {
 }
 
 // firstFailureCases fail two checks at once: the error reports the first
-// failed check only, in the order Validate runs them.
+// failed check only, in the order Validate runs them. The first group fails
+// each adjacent pair of that order (length_min range, length_max range, the
+// length cross check, the optional ranges in field order, the include sum),
+// so swapping or moving any one check fails a case.
 func firstFailureCases() []policyCase {
 	return []policyCase{
+		{
+			name:   "length_min range before length_max range",
+			mutate: func(p *rauthy.PasswordPolicy) { p.LengthMin, p.LengthMax = 7, 129 },
+			want:   "length_min 7 is outside 8..128",
+		},
+		{
+			name:   "length_max range before length cross check",
+			mutate: func(p *rauthy.PasswordPolicy) { p.LengthMin, p.LengthMax = 8, 7 },
+			want:   "length_max 7 is outside 8..128",
+		},
+		{
+			name: "length cross check before include_lower_case range",
+			mutate: func(p *rauthy.PasswordPolicy) {
+				p.LengthMin, p.LengthMax = 17, 16
+				p.IncludeLowerCase = new(int32(0))
+			},
+			want: "length_min 17 is greater than length_max 16",
+		},
+		{
+			name: "include_lower_case range before include_upper_case range",
+			mutate: func(p *rauthy.PasswordPolicy) {
+				p.IncludeLowerCase, p.IncludeUpperCase = new(int32(0)), new(int32(0))
+			},
+			want: "include_lower_case 0 is outside 1..32",
+		},
+		{
+			name: "include_upper_case range before include_digits range",
+			mutate: func(p *rauthy.PasswordPolicy) {
+				p.IncludeUpperCase, p.IncludeDigits = new(int32(0)), new(int32(0))
+			},
+			want: "include_upper_case 0 is outside 1..32",
+		},
+		{
+			name: "include_digits range before include_special range",
+			mutate: func(p *rauthy.PasswordPolicy) {
+				p.IncludeDigits, p.IncludeSpecial = new(int32(0)), new(int32(0))
+			},
+			want: "include_digits 0 is outside 1..32",
+		},
+		{
+			name: "include_special range before valid_days range",
+			mutate: func(p *rauthy.PasswordPolicy) {
+				p.IncludeSpecial, p.ValidDays = new(int32(0)), new(int32(0))
+			},
+			want: "include_special 0 is outside 1..32",
+		},
+		{
+			name: "valid_days range before not_recently_used range",
+			mutate: func(p *rauthy.PasswordPolicy) {
+				p.ValidDays, p.NotRecentlyUsed = new(int32(0)), new(int32(0))
+			},
+			want: "valid_days 0 is outside 1..3650",
+		},
+		{
+			name: "not_recently_used range before include sum",
+			mutate: func(p *rauthy.PasswordPolicy) {
+				p.LengthMin, p.LengthMax = 8, 16
+				p.IncludeLowerCase, p.IncludeDigits = new(int32(16)), new(int32(1))
+				p.NotRecentlyUsed = new(int32(11))
+			},
+			want: "not_recently_used 11 is outside 1..10",
+		},
+		// Pairs that are not adjacent.
 		{
 			name: "length_min range before valid_days range",
 			mutate: func(p *rauthy.PasswordPolicy) {
@@ -201,11 +267,6 @@ func firstFailureCases() []policyCase {
 				p.ValidDays = new(int32(0))
 			},
 			want: "length_min 7 is outside 8..128",
-		},
-		{
-			name:   "length_min range before length_max range",
-			mutate: func(p *rauthy.PasswordPolicy) { p.LengthMin, p.LengthMax = 7, 129 },
-			want:   "length_min 7 is outside 8..128",
 		},
 		{
 			name: "length cross check before not_recently_used range",
