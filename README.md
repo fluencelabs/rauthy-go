@@ -7,7 +7,9 @@ A thin Go client for the [Rauthy](https://github.com/sebadob/rauthy) admin API
 roles, groups, scopes, auth providers, API keys, the IP blacklist, the password
 policy and the PAM configuration surface. It authenticates with a Rauthy API
 key, retries transient failures, and ships the value constraints Rauthy enforces
-on OIDC clients and on the password policy (`PasswordPolicy.Validate`).
+on OIDC clients and on the password policy. `PasswordPolicy.Validate` also
+rejects two policies Rauthy saves but no password can satisfy (see
+[Validation](#validation)).
 
 It is the client behind
 [terraform-provider-rauthy](https://github.com/fluencelabs/terraform-provider-rauthy),
