@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0](https://github.com/fluencelabs/rauthy-go/compare/v0.3.3...v0.4.0) (2026-12-22)
+
+
+### Features
+
+* validate password policy bounds ([7bd85e4](https://github.com/fluencelabs/rauthy-go/commit/7bd85e4c7727943a6e5c1761b273e89a32db5205))
+* validate password policy bounds ([3f1e316](https://github.com/fluencelabs/rauthy-go/commit/3f1e316418340dce520bbd2ad9973d8a9cf9c7e2))
+
+
+### Bug Fixes
+
+* bump dependencies with known vulnerabilities ([e313d8e](https://github.com/fluencelabs/rauthy-go/commit/e313d8e82e8eda68e300ce633e553c65350aa7cc))
+* bump dependencies with known vulnerabilities ([c02a2f1](https://github.com/fluencelabs/rauthy-go/commit/c02a2f1aa710460b957e1e2d19ecb8faf83b6104))
+* correct password policy validation docs ([82547dc](https://github.com/fluencelabs/rauthy-go/commit/82547dcd48fb5fefdd9260ec1dc047bcba9528a6))
+
 ## [0.3.3](https://github.com/fluencelabs/rauthy-go/compare/v0.3.2...v0.3.3) (2026-11-17)
 
 
