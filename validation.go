@@ -1,13 +1,17 @@
 package rauthy
 
 import (
+	"fmt"
 	"net/netip"
 	"regexp"
 )
 
 // Value constraints accept the union of Rauthy v0.36.2 and v0.37.2.
-// A value accepted by either release must pass local checks. Version-specific
-// restrictions and configured origin schemes remain the server's responsibility.
+// A value accepted by either release must pass local checks, with one
+// exception: PasswordPolicy.Validate checks each field against Rauthy's bounds
+// and also rejects two unsatisfiable policies that both releases save.
+// Version-specific restrictions and configured origin schemes remain the
+// server's responsibility.
 // Sources in both tags: src/common/src/regex.rs, src/api_types/src/cust_validation.rs,
 // clients.rs, oidc.rs, users.rs, auth_providers.rs and generic.rs.
 // The OpenAPI schema does not include the validator crate's constraints.
@@ -81,6 +85,85 @@ const (
 	CacheCurrentHoursMin = 1
 	CacheCurrentHoursMax = 24
 )
+
+// Bounds from the #[validate(range(...))] attributes of PasswordPolicyRequest
+// in src/api_types/src/generic.rs, inclusive. They match in 0.36.2 and 0.37.2.
+const (
+	// PasswordLengthMin and PasswordLengthMax bound both length_min and
+	// length_max.
+	PasswordLengthMin = 8
+	PasswordLengthMax = 128
+
+	// PasswordIncludeMin and PasswordIncludeMax bound include_lower_case,
+	// include_upper_case, include_digits and include_special.
+	PasswordIncludeMin = 1
+	PasswordIncludeMax = 32
+
+	// PasswordValidDaysMin and PasswordValidDaysMax bound valid_days.
+	PasswordValidDaysMin = 1
+	PasswordValidDaysMax = 3650
+
+	// PasswordNotRecentlyUsedMin and PasswordNotRecentlyUsedMax bound
+	// not_recently_used.
+	PasswordNotRecentlyUsedMin = 1
+	PasswordNotRecentlyUsedMax = 10
+)
+
+// Validate checks the policy against the PasswordPolicyRequest bounds. A nil
+// optional field passes. It also rejects two policies Rauthy saves without
+// complaint but that no password can then satisfy, so every later password set
+// fails with 400: length_min above length_max, and non-nil include_* counts
+// summing to more than length_max. The error reports the first failed check:
+// the out-of-range field and its bounds, length_min and length_max, or the
+// include_* sum and length_max.
+func (p PasswordPolicy) Validate() error {
+	if err := checkRange("length_min", p.LengthMin, PasswordLengthMin, PasswordLengthMax); err != nil {
+		return err
+	}
+	if err := checkRange("length_max", p.LengthMax, PasswordLengthMin, PasswordLengthMax); err != nil {
+		return err
+	}
+	if p.LengthMin > p.LengthMax {
+		return fmt.Errorf("length_min %d is greater than length_max %d", p.LengthMin, p.LengthMax)
+	}
+	optional := []struct {
+		field    string
+		value    *int32
+		min, max int32
+	}{
+		{"include_lower_case", p.IncludeLowerCase, PasswordIncludeMin, PasswordIncludeMax},
+		{"include_upper_case", p.IncludeUpperCase, PasswordIncludeMin, PasswordIncludeMax},
+		{"include_digits", p.IncludeDigits, PasswordIncludeMin, PasswordIncludeMax},
+		{"include_special", p.IncludeSpecial, PasswordIncludeMin, PasswordIncludeMax},
+		{"valid_days", p.ValidDays, PasswordValidDaysMin, PasswordValidDaysMax},
+		{"not_recently_used", p.NotRecentlyUsed, PasswordNotRecentlyUsedMin, PasswordNotRecentlyUsedMax},
+	}
+	for _, o := range optional {
+		if o.value == nil {
+			continue
+		}
+		if err := checkRange(o.field, *o.value, o.min, o.max); err != nil {
+			return err
+		}
+	}
+	var included int32
+	for _, v := range []*int32{p.IncludeLowerCase, p.IncludeUpperCase, p.IncludeDigits, p.IncludeSpecial} {
+		if v != nil {
+			included += *v
+		}
+	}
+	if included > p.LengthMax {
+		return fmt.Errorf("include_* counts sum to %d, greater than length_max %d", included, p.LengthMax)
+	}
+	return nil
+}
+
+func checkRange(field string, value, lo, hi int32) error {
+	if value < lo || value > hi {
+		return fmt.Errorf("%s %d is outside %d..%d", field, value, lo, hi)
+	}
+	return nil
+}
 
 // SigningAlgs returns the JWK signing algorithms Rauthy accepts for a client's
 // access and id tokens (JwkKeyPairAlg). Each call returns a fresh slice.
