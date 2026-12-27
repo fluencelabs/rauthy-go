@@ -3,7 +3,7 @@ module github.com/fluencelabs/rauthy-go
 go 1.27.5
 
 require (
-	github.com/pb33f/libopenapi v0.45.5
+	github.com/pb33f/libopenapi v0.46.0
 	github.com/pb33f/libopenapi-validator v0.17.1
 )
 
